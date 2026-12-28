@@ -2,16 +2,26 @@ name: Build APK
 on: [push, workflow_dispatch]
 jobs:
   build:
-        - name: Fix icon name
-        run: mv app/src/main/res/mipmap-xxxhdpi/ic-launcher.png app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17' }
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.10.2' }
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Fix icon name
+        run: |
+          cd app/src/main/res/mipmap-xxxhdpi
+          if [ -f ic-launcher.png ]; then mv -f ic-launcher.png ic_launcher.png; fi
+
       - run: gradle assembleRelease --no-daemon
+
       - uses: actions/upload-artifact@v4
         with:
           name: VidPik-apk
