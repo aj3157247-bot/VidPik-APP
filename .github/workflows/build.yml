@@ -15,10 +15,21 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Fix icon name
+      - name: Replace icon
         run: |
-          cd app/src/main/res/mipmap-xxxhdpi
-          if [ -f ic-launcher.png ]; then mv -f ic-launcher.png ic_launcher.png; fi
+          rm -rf app/src/main/res/mipmap-xxxhdpi
+          mkdir -p app/src/main/res/drawable
+          cat > app/src/main/res/drawable/ic_launcher.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="48dp"
+              android:height="48dp"
+              android:viewportWidth="48"
+              android:viewportHeight="48">
+              <path android:fillColor="#5B5BD6" android:pathData="M12,2h24a10,10 0,0 1,10 10v24a10,10 0,0 1,-10 10h-24a10,10 0,0 1,-10 -10v-24a10,10 0,0 1,10 -10z"/>
+              <path android:fillColor="#FFFFFF" android:pathData="M18,14L35,24L18,34z"/>
+          </vector>
+          EOF
+          sed -i 's#@mipmap/ic_launcher#@drawable/ic_launcher#' app/src/main/AndroidManifest.xml
 
       - run: gradle assembleRelease --no-daemon
 
