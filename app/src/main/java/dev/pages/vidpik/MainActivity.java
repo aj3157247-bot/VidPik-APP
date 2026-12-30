@@ -22,6 +22,9 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 public class MainActivity extends Activity {
     private static final String HOST = "vidpik.pages.dev";
     private static final String HOME = "https://" + HOST + "/";
@@ -109,7 +112,7 @@ public class MainActivity extends Activity {
             return;
         }
         try {
-            String name = URLUtil.guessFileName(url, disposition, mime);
+            String name = fileName(url, disposition, mime);
             DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
             r.addRequestHeader("User-Agent", agent);
             String cookie = CookieManager.getInstance().getCookie(url);
@@ -121,6 +124,23 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             openOutside(Uri.parse(url));
         }
+    }
+
+    // URLUtil ignores filename*=UTF-8'' so Persian titles would be lost without this.
+    private static String fileName(String url, String disposition, String mime) {
+        if (disposition != null) {
+            Matcher m = Pattern.compile("filename\\*\\s*=\\s*UTF-8''([^;]+)", Pattern.CASE_INSENSITIVE).matcher(disposition);
+            if (m.find()) {
+                String name = Uri.decode(m.group(1).trim()).replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " ").trim();
+                int dot = name.lastIndexOf('.');
+                String ext = dot > 0 ? name.substring(dot) : ".mp4";
+                if (dot > 0) name = name.substring(0, dot);
+                // Android limits file names to 255 bytes; Persian letters take 2 bytes each.
+                if (name.length() > 100) name = name.substring(0, 100);
+                if (!name.isEmpty()) return name + ext;
+            }
+        }
+        return URLUtil.guessFileName(url, disposition, mime);
     }
 
     private void openOutside(Uri u) {
