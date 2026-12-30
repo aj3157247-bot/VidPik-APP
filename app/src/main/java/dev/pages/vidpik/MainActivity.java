@@ -113,9 +113,12 @@ public class MainActivity extends Activity {
         }
         try {
             String name = fileName(url, disposition, mime);
-            DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
+            // Aparat files are fetched straight from their CDN, not through the site's proxy.
+            String direct = aparatSource(url);
+            DownloadManager.Request r = new DownloadManager.Request(Uri.parse(direct != null ? direct : url));
+            if (direct != null) r.addRequestHeader("Referer", "https://www.aparat.com/");
             r.addRequestHeader("User-Agent", agent);
-            String cookie = CookieManager.getInstance().getCookie(url);
+            String cookie = CookieManager.getInstance().getCookie(direct != null ? direct : url);
             if (cookie != null) r.addRequestHeader("Cookie", cookie);
             r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
@@ -124,6 +127,19 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             openOutside(Uri.parse(url));
         }
+    }
+
+    private static String aparatSource(String url) {
+        Uri u = Uri.parse(url);
+        if (!HOST.equals(u.getHost()) || !"/api/download".equals(u.getPath())) return null;
+        String src = u.getQueryParameter("url");
+        if (src == null) return null;
+        Uri s = Uri.parse(src);
+        String h = s.getHost();
+        if (!"https".equals(s.getScheme()) || h == null) return null;
+        boolean aparat = h.equals("aparat.com") || h.endsWith(".aparat.com")
+                || h.equals("aparat.ir") || h.endsWith(".aparat.ir");
+        return aparat ? src : null;
     }
 
     // URLUtil ignores filename*=UTF-8'' so Persian titles would be lost without this.
