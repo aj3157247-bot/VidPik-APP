@@ -41,6 +41,13 @@ public class MainActivity extends Activity {
         root = new FrameLayout(this);
         web = new WebView(this);
         root.addView(web);
+        android.widget.Button library = new android.widget.Button(this);
+        library.setText("📁 ویدیوهای من");
+        library.setOnClickListener(v -> startActivity(new Intent(this, VideoListActivity.class)));
+        FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(-2, -2,
+                android.view.Gravity.BOTTOM | android.view.Gravity.LEFT);
+        corner.setMargins(24, 24, 24, 180);
+        root.addView(library, corner);
         setContentView(root);
 
         WebSettings s = web.getSettings();
