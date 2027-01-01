@@ -41,14 +41,9 @@ public class MainActivity extends Activity {
         root = new FrameLayout(this);
         web = new WebView(this);
         root.addView(web);
-        android.widget.Button library = new android.widget.Button(this);
-        library.setText("📁 ویدیوهای من");
-        library.setOnClickListener(v -> startActivity(new Intent(this, VideoListActivity.class)));
-        FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(-2, -2,
-                android.view.Gravity.BOTTOM | android.view.Gravity.LEFT);
-        corner.setMargins(24, 24, 24, 180);
-        root.addView(library, corner);
         setContentView(root);
+        getWindow().setStatusBarColor(0xFFF4F4FC);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -61,9 +56,24 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
                 if (!req.isForMainFrame()) return false;
                 Uri u = req.getUrl();
+                if (HOST.equals(u.getHost()) && "/__library".equals(u.getPath())) {
+                    startActivity(new Intent(MainActivity.this, VideoListActivity.class));
+                    return true;
+                }
                 if ("https".equals(u.getScheme()) && HOST.equals(u.getHost())) return false;
                 openOutside(u);
                 return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                // Adds "my videos" to the site's own bottom bar, only inside the app.
+                v.evaluateJavascript("(function(){var n=document.querySelector('.bottom-nav');"
+                    + "if(!n||document.getElementById('vpLib'))return;var b=document.createElement('button');"
+                    + "b.id='vpLib';b.type='button';b.className='nav-button';"
+                    + "b.innerHTML='<span class=nav-icon>▦</span><span>ویدیوهای من</span>';"
+                    + "b.onclick=function(){location.href='/__library'};n.insertBefore(b,n.lastElementChild);"
+                    + "n.style.setProperty('grid-template-columns','repeat(5,1fr)','important')})()", null);
             }
 
             @Override
@@ -96,7 +106,7 @@ public class MainActivity extends Activity {
                 root.removeView(fullView);
                 fullView = null;
                 web.setVisibility(View.VISIBLE);
-                getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+                getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
                 fullCallback.onCustomViewHidden();
             }
         };

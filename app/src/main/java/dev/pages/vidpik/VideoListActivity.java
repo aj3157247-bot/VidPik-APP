@@ -32,7 +32,8 @@ public class VideoListActivity extends Activity {
     private final ArrayList<String> names = new ArrayList<>();
     private final ArrayList<Long> lengths = new ArrayList<>();
     private final ExecutorService worker = Executors.newFixedThreadPool(2);
-    private ListView list;
+    private android.widget.GridView list;
+    private TextView count;
     private TextView empty;
 
     private String permission() {
@@ -44,11 +45,29 @@ public class VideoListActivity extends Activity {
         super.onCreate(state);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackgroundColor(Color.parseColor("#121218"));
+        box.setBackgroundColor(0xFF0F1020);
+        box.setFitsSystemWindows(true);
+        getWindow().setStatusBarColor(0xFF0F1020);
+        LinearLayout head = new LinearLayout(this);
+        head.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 10));
+        TextView title = text("ویدیوهای من", 22);
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        count = text("", 13);
+        count.setBackground(Ui.round(this, Ui.ACCENT, 20));
+        count.setPadding(Ui.dp(this, 12), Ui.dp(this, 4), Ui.dp(this, 12), Ui.dp(this, 4));
+        head.addView(count);
+        box.addView(head);
         empty = text("", 16);
         empty.setGravity(Gravity.CENTER);
         empty.setOnClickListener(v -> requestPermissions(new String[]{permission()}, 2));
-        list = new ListView(this);
+        list = new android.widget.GridView(this);
+        list.setNumColumns(2);
+        list.setHorizontalSpacing(Ui.dp(this, 10));
+        list.setVerticalSpacing(Ui.dp(this, 10));
+        list.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), Ui.dp(this, 12));
         box.addView(empty);
         box.addView(list);
         setContentView(box);
@@ -90,6 +109,7 @@ public class VideoListActivity extends Activity {
         empty.setPadding(30, ids.isEmpty() ? 200 : 0, 30, 0);
         empty.setVisibility(ids.isEmpty() ? View.VISIBLE : View.GONE);
         list.setAdapter(adapter);
+        count.setText(ids.size() + " ویدیو");
     }
 
     private TextView text(String s, int sp) {
@@ -106,18 +126,28 @@ public class VideoListActivity extends Activity {
         public long getItemId(int i) { return ids.get(i); }
 
         public View getView(int i, View old, ViewGroup parent) {
-            float d = getResources().getDisplayMetrics().density;
-            LinearLayout row = new LinearLayout(VideoListActivity.this);
-            row.setPadding((int) (10 * d), (int) (8 * d), (int) (10 * d), (int) (8 * d));
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            ImageView image = new ImageView(VideoListActivity.this);
+            VideoListActivity c = VideoListActivity.this;
+            LinearLayout card = new LinearLayout(c);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackground(Ui.round(c, 0xFF1B1D33, 14));
+            card.setClipToOutline(true);
+            android.widget.FrameLayout frame = new android.widget.FrameLayout(c);
+            ImageView image = new ImageView(c);
             image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            image.setBackgroundColor(Color.DKGRAY);
-            row.addView(image, new LinearLayout.LayoutParams((int) (110 * d), (int) (64 * d)));
-            TextView t = text(names.get(i) + "\n" + DateUtils.formatElapsedTime(lengths.get(i) / 1000), 14);
-            t.setMaxLines(3);
-            t.setPadding((int) (12 * d), 0, (int) (12 * d), 0);
-            row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+            image.setBackgroundColor(0xFF2A2D4A);
+            frame.addView(image, -1, Ui.dp(c, 100));
+            TextView time = text(DateUtils.formatElapsedTime(lengths.get(i) / 1000), 11);
+            time.setBackground(Ui.round(c, 0xCC000000, 6));
+            time.setPadding(Ui.dp(c, 6), Ui.dp(c, 2), Ui.dp(c, 6), Ui.dp(c, 2));
+            android.widget.FrameLayout.LayoutParams corner = new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.RIGHT);
+            corner.setMargins(Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6));
+            frame.addView(time, corner);
+            card.addView(frame);
+            TextView t = text(names.get(i), 13);
+            t.setLines(2);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.setPadding(Ui.dp(c, 8), Ui.dp(c, 6), Ui.dp(c, 8), Ui.dp(c, 8));
+            card.addView(t);
             final long id = ids.get(i);
             worker.execute(() -> {
                 try {
@@ -133,7 +163,7 @@ public class VideoListActivity extends Activity {
                 } catch (Exception ignored) {
                 }
             });
-            return row;
+            return card;
         }
     };
 

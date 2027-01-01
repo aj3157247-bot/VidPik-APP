@@ -36,7 +36,32 @@ public class PlayerActivity extends Activity {
     private ExoPlayer player;
     private PlayerView view;
     private TextView hint;
-    private LinearLayout bar;
+    private FrameLayout controls;
+    private LinearLayout bar, center;
+    private TextView title, current, total, play, lock, speedButton;
+    private android.widget.SeekBar seekBar;
+    private boolean dragging, shown = true;
+    private String titledId;
+    private final Runnable hideControls = () -> setControls(false);
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            long d = Math.max(0, player.getDuration()), p = player.getCurrentPosition();
+            if (!dragging) {
+                current.setText(DateUtils.formatElapsedTime(p / 1000));
+                seekBar.setProgress(d > 0 ? (int) (p * 1000 / d) : 0);
+            }
+            total.setText(DateUtils.formatElapsedTime(d / 1000));
+            play.setForeground(new android.graphics.drawable.InsetDrawable(
+                    Ui.icon(player.getPlayWhenReady() ? "pause" : "play", Color.WHITE), Ui.dp(PlayerActivity.this, 20)));
+            MediaItem m = player.getCurrentMediaItem();
+            if (m != null && !m.mediaId.equals(titledId)) {
+                titledId = m.mediaId;
+                title.setText(name(Uri.parse(titledId)));
+            }
+            controls.postDelayed(this, 500);
+        }
+    };
     private AudioManager audio;
     private SharedPreferences saved;
     private boolean locked, boosted;
@@ -76,42 +101,16 @@ public class PlayerActivity extends Activity {
         hint.setTextSize(22);
         hint.setVisibility(View.GONE);
         root.addView(hint, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-        bar = new LinearLayout(this);
-        bar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        root.addView(bar, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
-        button("⟳ چرخش", v -> setRequestedOrientation(
-                getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT
-                        ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                        : ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT));
-        button("⛶ اندازه", v -> {
-            int[] modes = {AspectRatioFrameLayout.RESIZE_MODE_FIT, AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
-                    AspectRatioFrameLayout.RESIZE_MODE_FILL};
-            String[] labels = {"متناسب", "بزرگ‌نمایی", "کشیده"};
-            resize = (resize + 1) % 3;
-            view.setResizeMode(modes[resize]);
-            show(labels[resize]);
-        });
-        button("⏩ سرعت", v -> {
-            speed = (speed + 1) % speeds.length;
-            player.setPlaybackSpeed(speeds[speed]);
-            show(speeds[speed] + "x");
-        });
-        button("🔒 قفل", v -> {
-            locked = !locked;
-            ((TextView) v).setText(locked ? "🔓 باز کردن" : "🔒 قفل");
-            for (int i = 0; i < bar.getChildCount(); i++)
-                if (bar.getChildAt(i) != v) bar.getChildAt(i).setVisibility(locked ? View.GONE : View.VISIBLE);
-            view.setUseController(!locked);
-            bar.setVisibility(View.VISIBLE);
-        });
+        view.setUseController(false);
+        controls = new FrameLayout(this);
+        controls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        root.addView(controls);
+        build();
         setContentView(root);
 
         player = new ExoPlayer.Builder(this).build();
         player.setAudioAttributes(AudioAttributes.DEFAULT, true);
         view.setPlayer(player);
-        view.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) v -> {
-            if (!locked) bar.setVisibility(v);
-        });
         player.addListener(new Player.Listener() {
             @Override
             public void onPlayerError(PlaybackException e) {
@@ -122,6 +121,169 @@ public class PlayerActivity extends Activity {
         player.prepare();
         player.play();
         gestures();
+        controls.post(tick);
+        setControls(true);
+    }
+
+    private String name(Uri u) {
+        try (android.database.Cursor c = getContentResolver().query(u,
+                new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) return c.getString(0);
+        } catch (Exception ignored) {
+        }
+        return "";
+    }
+
+    private TextView round(String icon, int size, int background, View.OnClickListener l) {
+        TextView t = new TextView(this);
+        t.setBackground(Ui.round(this, background, size));
+        t.setOnClickListener(v -> {
+            setControls(true);
+            l.onClick(v);
+        });
+        int px = Ui.dp(this, size), pad = Ui.dp(this, 7);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(px, px);
+        p.setMargins(pad, 0, pad, 0);
+        t.setLayoutParams(p);
+        if (icon != null) {
+            android.graphics.drawable.LayerDrawable small = new android.graphics.drawable.LayerDrawable(
+                    new android.graphics.drawable.Drawable[]{Ui.icon(icon, Color.WHITE)});
+            int in = px / 4;
+            small.setLayerInset(0, in, in, in, in);
+            android.graphics.drawable.LayerDrawable both = new android.graphics.drawable.LayerDrawable(
+                    new android.graphics.drawable.Drawable[]{Ui.round(this, background, size), small});
+            both.setLayerInset(1, in, in, in, in);
+            t.setBackground(both);
+        }
+        return t;
+    }
+
+    private TextView chip(String s, View.OnClickListener l) {
+        TextView t = Ui.text(this, s, 13, Color.WHITE);
+        t.setBackground(Ui.round(this, 0x33FFFFFF, 20));
+        t.setOnClickListener(v -> {
+            setControls(true);
+            l.onClick(v);
+        });
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(this, 40), 1);
+        p.setMargins(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
+        t.setLayoutParams(p);
+        return t;
+    }
+
+    private android.graphics.drawable.GradientDrawable shade(boolean top) {
+        return new android.graphics.drawable.GradientDrawable(top
+                ? android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM
+                : android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, new int[]{0xDD000000, 0});
+    }
+
+    private void build() {
+        int d = Ui.dp(this, 12);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setBackground(shade(true));
+        top.setPadding(d, d * 3, d, d * 3);
+        top.addView(round("back", 40, 0x33FFFFFF, v -> finish()));
+        title = Ui.text(this, "", 15, Color.WHITE);
+        title.setSingleLine();
+        title.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        lock = round("lock", 40, 0x33FFFFFF, v -> toggleLock());
+        top.addView(lock);
+        controls.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+
+        center = new LinearLayout(this);
+        center.setGravity(Gravity.CENTER_VERTICAL);
+        center.addView(round("prev", 46, 0x55000000, v -> player.seekToPrevious()));
+        TextView back = round(null, 52, 0x55000000, v -> seek(player.getCurrentPosition() - 10000));
+        back.setText("-10");
+        center.addView(back);
+        play = round(null, 72, Ui.ACCENT, v -> {
+            if (player.isPlaying()) player.pause();
+            else {
+                if (player.getPlaybackState() == Player.STATE_ENDED) player.seekTo(0);
+                player.play();
+            }
+        });
+        center.addView(play);
+        TextView ahead = round(null, 52, 0x55000000, v -> seek(player.getCurrentPosition() + 10000));
+        ahead.setText("+10");
+        center.addView(ahead);
+        center.addView(round("next", 46, 0x55000000, v -> player.seekToNext()));
+        for (TextView t : new TextView[]{back, ahead}) {
+            t.setTextColor(Color.WHITE);
+            t.setGravity(Gravity.CENTER);
+        }
+        controls.addView(center, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+
+        bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.VERTICAL);
+        bar.setBackground(shade(false));
+        bar.setPadding(d, d * 3, d, d * 2);
+        LinearLayout line = new LinearLayout(this);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        current = Ui.text(this, "", 12, Color.WHITE);
+        total = Ui.text(this, "", 12, Color.WHITE);
+        seekBar = new android.widget.SeekBar(this);
+        seekBar.setMax(1000);
+        seekBar.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.ACCENT));
+        seekBar.setThumbTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+        seekBar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(android.widget.SeekBar s, int v, boolean user) {
+                if (user) current.setText(DateUtils.formatElapsedTime(Math.max(0, player.getDuration()) * v / 1000000));
+            }
+            public void onStartTrackingTouch(android.widget.SeekBar s) {
+                dragging = true;
+                controls.removeCallbacks(hideControls);
+            }
+            public void onStopTrackingTouch(android.widget.SeekBar s) {
+                dragging = false;
+                seek(Math.max(0, player.getDuration()) * s.getProgress() / 1000);
+                setControls(true);
+            }
+        });
+        line.addView(current);
+        line.addView(seekBar, new LinearLayout.LayoutParams(0, -2, 1));
+        line.addView(total);
+        bar.addView(line);
+        LinearLayout tools = new LinearLayout(this);
+        tools.setPadding(0, d, 0, 0);
+        speedButton = chip("سرعت 1x", v -> {
+            speed = (speed + 1) % speeds.length;
+            player.setPlaybackSpeed(speeds[speed]);
+            speedButton.setText("سرعت " + speeds[speed] + "x");
+        });
+        tools.addView(speedButton);
+        tools.addView(chip("اندازهٔ تصویر", v -> {
+            int[] modes = {AspectRatioFrameLayout.RESIZE_MODE_FIT, AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+                    AspectRatioFrameLayout.RESIZE_MODE_FILL};
+            String[] labels = {"متناسب", "بزرگ‌نمایی", "کشیده"};
+            resize = (resize + 1) % 3;
+            view.setResizeMode(modes[resize]);
+            show(labels[resize]);
+        }));
+        tools.addView(chip("چرخش صفحه", v -> setRequestedOrientation(
+                getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT
+                        ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        : ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT)));
+        bar.addView(tools);
+        controls.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+    }
+
+    private void toggleLock() {
+        locked = !locked;
+        center.setVisibility(locked ? View.GONE : View.VISIBLE);
+        bar.setVisibility(locked ? View.GONE : View.VISIBLE);
+        title.setVisibility(locked ? View.INVISIBLE : View.VISIBLE);
+        ((LinearLayout) lock.getParent()).getChildAt(0).setVisibility(locked ? View.INVISIBLE : View.VISIBLE);
+        show(locked ? "صفحه قفل شد" : "قفل باز شد");
+    }
+
+    private void setControls(boolean visible) {
+        shown = visible;
+        controls.setVisibility(visible ? View.VISIBLE : View.GONE);
+        controls.removeCallbacks(hideControls);
+        if (visible) controls.postDelayed(hideControls, 4000);
     }
 
     private MediaItem item(Uri u) {
@@ -129,18 +291,10 @@ public class PlayerActivity extends Activity {
     }
 
     private TextView label(String s) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextColor(Color.WHITE);
-        t.setBackgroundColor(0x99000000);
-        t.setPadding(28, 18, 28, 18);
+        TextView t = Ui.text(this, s, 14, Color.WHITE);
+        t.setBackground(Ui.round(this, 0xCC15162B, 16));
+        t.setPadding(40, 26, 40, 26);
         return t;
-    }
-
-    private void button(String s, View.OnClickListener l) {
-        TextView t = label(s);
-        t.setOnClickListener(l);
-        bar.addView(t);
     }
 
     private void show(String s) {
@@ -171,9 +325,7 @@ public class PlayerActivity extends Activity {
 
             @Override
             public boolean onSingleTapConfirmed(MotionEvent e) {
-                if (locked) bar.setVisibility(bar.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
-                else if (view.isControllerFullyVisible()) view.hideController();
-                else view.showController();
+                setControls(!shown);
                 return true;
             }
 
@@ -268,6 +420,10 @@ public class PlayerActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (controls != null) {
+            controls.removeCallbacks(tick);
+            controls.removeCallbacks(hideControls);
+        }
         if (player != null) player.release();
         super.onDestroy();
     }
